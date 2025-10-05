@@ -27,7 +27,7 @@ def mul():
 
     tensor_size = 4
     if rank == 0:
-        x = torch.arange(tensor_size) * 1_000_000
+        x = torch.arange(tensor_size)
         y = torch.zeros(0)
     elif rank == 1:
         x = torch.zeros(0)
@@ -64,11 +64,19 @@ def mul():
 def linreg():
     init()
 
+    rank = comm.get().get_rank()  # Получаем id текущего участника
+
     # Создаём mpc-тензоры
-    X_train_enc = crypten.load_from_party(config.X_TRAIN_PATH, src=0)
-    X_test_enc  = crypten.load_from_party(config.X_TEST_PATH, src=0)
-    y_train_enc = crypten.load_from_party(config.Y_TRAIN_PATH, src=1)
-    y_test_enc  = crypten.load_from_party(config.Y_TEST_PATH, src=1)
+    X_train_enc_1 = crypten.load_from_party(config.X_TRAIN_PATH_W1, src=0)
+    y_train_enc_1 = crypten.load_from_party(config.Y_TRAIN_PATH_W1, src=0)
+    X_train_enc_2 = crypten.load_from_party(config.X_TRAIN_PATH_W2, src=1)
+    y_train_enc_2 = crypten.load_from_party(config.Y_TRAIN_PATH_W2, src=1)
+    X_test_enc = crypten.load_from_party(config.X_TEST_PATH, src=0)
+    y_test_enc = crypten.load_from_party(config.Y_TEST_PATH, src=0)
+
+    # Обьединяем mpc-тензоры для случая dataset augmentation
+    X_train_enc = crypten.cat([X_train_enc_1, X_train_enc_2], dim=0)
+    y_train_enc = crypten.cat([y_train_enc_1, y_train_enc_2], dim=0)
 
     # Модель
     class LinearModel(nn.Module):
@@ -137,5 +145,6 @@ def linreg():
 
     logging.info(f"Learned weights share: {w_learned_enc.share.view(-1)}")
     logging.info(f"Learned bias share: {b_learned_enc.share.item()}")
+    logging.info(f"End worker with rank: {rank}")
     
     crypten.uninit()
